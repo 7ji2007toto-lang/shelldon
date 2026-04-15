@@ -1,13 +1,18 @@
 #include <editline/readline.h>
 #include <limits.h>
 #include <linux/limits.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+void handle_sigint(int sig) { printf("\n"); }
+
 int main(int argc, char *argv[]) {
+  signal(SIGINT, handle_sigint);
   while (1) {
     char cwd[PATH_MAX];
     getcwd(cwd, PATH_MAX);
@@ -15,8 +20,14 @@ int main(int argc, char *argv[]) {
     char prompt[PATH_MAX + 8];
     snprintf(prompt, sizeof(prompt), "%s > ", cwd);
     input = readline(prompt);
+    if (input == NULL)
+      break;
+
     if (!input || *input == '\0')
       continue;
+    if (strcmp(input, "exit") == 0) {
+      break;
+    }
     char *token_start = input;
     char *cur = input;
     char *commands[256][2048];
@@ -33,7 +44,7 @@ int main(int argc, char *argv[]) {
         arg = 0;
         token_start = cur + 1;
       }
-      if (*cur == ' ' || *cur == '\n' || *cur == '\t') {
+      if (*cur == ' ' || *cur == '\n') {
         if (cur != token_start) {
           int len = cur - token_start;
           char *tok = strndup(token_start, len);
@@ -62,6 +73,7 @@ int main(int argc, char *argv[]) {
 
         pid_t pid1 = fork();
         if (pid1 == 0) {
+          signal(SIGINT, SIG_DFL);
           dup2(fd[1], STDOUT_FILENO);
           close(fd[0]);
           close(fd[1]);
@@ -70,6 +82,7 @@ int main(int argc, char *argv[]) {
 
         pid_t pid2 = fork();
         if (pid2 == 0) {
+          signal(SIGINT, SIG_DFL);
           dup2(fd[0], STDIN_FILENO);
           close(fd[0]);
           close(fd[1]);
@@ -86,6 +99,7 @@ int main(int argc, char *argv[]) {
         if (id == -1) {
           printf("fork failed\n");
         } else if (id == 0) {
+          signal(SIGINT, SIG_DFL);
           execvp(commands[cmd][0], commands[cmd]);
           fprintf(stderr, "%s: command not found\n", commands[cmd][0]);
         }
