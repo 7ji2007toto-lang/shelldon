@@ -17,44 +17,81 @@ int main(int argc, char *argv[]) {
     input = readline(prompt);
     if (!input || *input == '\0')
       continue;
-    char *sin = input;
-    char *p = input;
-    char *array[2048];
-    int i = 0;
-    while (*p) {
-      if (*p == ' ' || *p == '\n' || *p == '\t') {
-        if (p != sin) {
-          int len = p - sin;
-          char *tok = strndup(sin, len);
-          array[i] = tok;
-          i++;
-        }
-        sin = p + 1;
+    char *token_start = input;
+    char *cur = input;
+    char *commands[256][2048];
+    int arg = 0;
+    int cmd = 0;
+    int HasPipe = 0;
+    int Pipes = 0;
+    while (*cur) {
+      if (*cur == '|') {
+        HasPipe = 1;
+        Pipes += 1;
+        commands[cmd][arg] = NULL;
+        cmd++;
+        arg = 0;
+        token_start = cur + 1;
       }
-      p++;
+      if (*cur == ' ' || *cur == '\n' || *cur == '\t') {
+        if (cur != token_start) {
+          int len = cur - token_start;
+          char *tok = strndup(token_start, len);
+          commands[cmd][arg] = tok;
+          arg++;
+        }
+        token_start = cur + 1;
+      }
+      cur++;
     }
-    if (p != sin) {
-      char *left_over = strndup(sin, p - sin);
-      array[i] = left_over;
+    if (cur != token_start) {
+      char *leftover = strndup(token_start, cur - token_start);
+      commands[cmd][arg] = leftover;
     }
-    array[i + 1] = NULL;
+    commands[cmd][arg + 1] = NULL;
     add_history(input);
-    if (strcmp(array[0], "cd") == 0) {
-      if (array[1] == NULL)
+    if (strcmp(commands[0][0], "cd") == 0) {
+      if (commands[0][1] == NULL)
         chdir("/home/taha/");
       else
-        chdir(array[1]);
+        chdir(commands[0][1]);
     } else {
-      pid_t id = fork();
-      if (id == -1) {
-        printf("fork failed\n");
-      } else if (id == 0) {
-        execvp(array[0], array);
-        fprintf(stderr, "%s: command not found\n", array[0]);
-      } else {
+      if (HasPipe) {
+        int fd[2];
+        pipe(fd);
+
+        pid_t pid1 = fork();
+        if (pid1 == 0) {
+          dup2(fd[1], STDOUT_FILENO);
+          close(fd[0]);
+          close(fd[1]);
+          execvp(commands[0][0], commands[0]);
+        }
+
+        pid_t pid2 = fork();
+        if (pid2 == 0) {
+          dup2(fd[0], STDIN_FILENO);
+          close(fd[0]);
+          close(fd[1]);
+          execvp(commands[1][0], commands[1]);
+        }
+
+        close(fd[0]);
+        close(fd[1]);
         wait(NULL);
+        wait(NULL);
+      } else {
+
+        pid_t id = fork();
+        if (id == -1) {
+          printf("fork failed\n");
+        } else if (id == 0) {
+          execvp(commands[cmd][0], commands[cmd]);
+          fprintf(stderr, "%s: command not found\n", commands[cmd][0]);
+        }
+        wait(NULL);
+        free(input);
       }
-      free(input);
     }
   }
   return EXIT_SUCCESS;
