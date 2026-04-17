@@ -20,14 +20,13 @@ int main(int argc, char *argv[]) {
     char prompt[PATH_MAX + 8];
     snprintf(prompt, sizeof(prompt), "%s > ", cwd);
     input = readline(prompt);
+    if (strcmp(input, "exit") == 0)
+      exit(0);
     if (input == NULL)
       break;
 
     if (!input || *input == '\0')
       continue;
-    if (strcmp(input, "exit") == 0) {
-      break;
-    }
     char *token_start = input;
     char *cur = input;
     char *commands[256][2048];
